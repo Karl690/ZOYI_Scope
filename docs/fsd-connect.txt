@@ -1,0 +1,24 @@
+Name: ZOYI Scope window
+
+Inputs:
+- The COM port the user picks. Connect is a button. Nothing opens a port at startup.
+
+Outputs:
+- A window titled from revisionHistory.h: APP_TITLE, a space, APP_REVISION.
+- A scope grid that fills the window.
+- After Connect, the meter's *IDN? reply on the screen and in the status line.
+- A heartbeat file at %TEMP%\ZoyiScope.heartbeat about once a second.
+
+Pass:
+- The window stays open and the title is "ZOYI Scope V1.000".
+- Connect sends only *IDN? and then reads one line. It does not send settings, Remote, or flash commands.
+- Disconnect closes the port.
+
+Fail:
+- The process exits in the first seconds.
+- Connect writes anything except *IDN? to the meter.
+- The app writes to the meter's USB disk.
+
+Out of scope:
+- Live waveform, screenshots, and a reusable component. Those wait until this window is up.
+- Flashing OpenOSC or any firmware. Stock firmware has no live USB remote. This app does not change that.

@@ -1,0 +1,14 @@
+Goals:
+talk to ZOYI ZT-703S hand held oscilliscope in real time.
+show the scope screen on my pc.
+save screen shots and data to file on my pc, 
+make this a component that i can add to other c# projects in the future.
+
+Dont Break:
+my meter
+
+Done When: we can connect, display on pc what we see on the scope screen.
+
+
+Next Session:
+
