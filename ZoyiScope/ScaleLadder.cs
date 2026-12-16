@@ -15,6 +15,14 @@ namespace ZoyiScope
             return Step(VoltsPerDivision, current, direction);
         }
 
+        // For labels: the ladder value within 3 percent (500.625 mV reads as 500 mV), else the value itself.
+        public static double SnapVolts(double volts)
+        {
+            if (volts <= 0) return volts;
+            double nearest = Step(VoltsPerDivision, volts, 0);
+            return Math.Abs(nearest - volts) <= nearest * 0.03 ? nearest : volts;
+        }
+
         public static double StepTime(double current, int direction)
         {
             return Step(SecondsPerDivision, current, direction);

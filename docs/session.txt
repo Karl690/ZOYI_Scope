@@ -10,9 +10,18 @@ my meter
 Done When: we can connect, display on pc what we see on the scope screen.
 
 
-Last time:
-Up and Down set each channel's volts/div. Left and Right set the timebase. The live trace view was already on the window.
+Last time (2026-12-16, V1.004):
+New OpenOSC-style GUI, built from the OpenOSC screenshot gallery. The whole scope is now one reusable public UserControl
+(ZoyiScopeControl); MainForm only hosts it. Black screen, LIVE badge, f/Vpp/RMS/Mean/Duty boxes, soft-key tiles,
+Live/Hold, Capture to Documents\ZoyiScope as PNG + CSV. Spec: docs/fsd-gui.txt.
+Tested on the meter (OpenOSC 0.23.18) and confirmed by Karl:
+- PC screen matches the meter: WAV:STAR/STOP set to the meter's screen window (TIM:SCAL?, TRIG:POS?, WAV:PRE?).
+- Ctrl + mouse wheel steps the timebase; PC and meter follow together.
+- Drag the orange trigger arrow to move the trigger (TIM:OFFS on release).
+- Fixed-width readouts (Consolas): volts 2 decimals, frequency 3, duty 1. Layout scales with Windows DPI.
+- Camera button (top right): left click saves Pictures\Scope\pic####.png, right click opens that folder.
+- Meter *IDN? reply is in the window title, not the top bar.
 
 Next Session:
-Confirm the live trace matches the meter, then save a screenshot and the waveform to a file on the PC.
+Meter (multimeter / DMM) functions.
 

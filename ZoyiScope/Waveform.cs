@@ -15,6 +15,21 @@ namespace ZoyiScope
         public double TimeOrigin;
     }
 
+    internal sealed class TraceStats
+    {
+        public float Minimum;
+        public float Maximum;
+        public double Mean;
+        public double Rms;
+        public double Frequency; /* 0 when no period was found */
+        public double Duty; /* percent above the midpoint, -1 when there is no period */
+
+        public float PeakToPeak
+        {
+            get { return Maximum - Minimum; }
+        }
+    }
+
     internal static class Waveform
     {
         // One ADC division on the ZT-703S, from the panel's WAV:PRE? note (37.5 mV/code at 1 V/div).
@@ -85,7 +100,7 @@ namespace ZoyiScope
             if (trace == null) return "—";
             double secondsPerDivision = ScreenSpan(trace) / 10.0;
             if (secondsPerDivision <= 0) return "—";
-            return FormatTime(secondsPerDivision) + "/div";
+            return FormatTime(RoundSignificant(secondsPerDivision, 3)) + "/div";
         }
 
         public static string ChannelCard(IList<ScopeTrace> traces, int channel)
@@ -110,6 +125,7 @@ namespace ZoyiScope
         public static string FormatVolts(double volts)
         {
             double magnitude = Math.Abs(volts);
+            if (magnitude < 1e-9) return "0 V";
             if (magnitude >= 1.0) return volts.ToString("0.###", CultureInfo.InvariantCulture) + " V";
             if (magnitude >= 0.001) return (volts * 1000.0).ToString("0.###", CultureInfo.InvariantCulture) + " mV";
             return (volts * 1000000.0).ToString("0.###", CultureInfo.InvariantCulture) + " µV";
@@ -125,6 +141,66 @@ namespace ZoyiScope
             return (seconds * 1000000000.0).ToString("0.###", CultureInfo.InvariantCulture) + " ns";
         }
 
+        // Fixed-width readings for the readout boxes, so the numbers do not jump around between frames.
+        // Volts: 2 decimals, number right-aligned in 7 characters, unit padded to 2 ("  1.13 V " / "533.14 mV").
+        public static string ReadingVolts(double volts)
+        {
+            double magnitude = Math.Abs(volts);
+            string number;
+            string unit;
+            if (magnitude >= 0.9995)
+            {
+                number = volts.ToString("0.00", CultureInfo.InvariantCulture);
+                unit = "V";
+            }
+            else
+            {
+                number = (volts * 1000.0).ToString("0.00", CultureInfo.InvariantCulture);
+                unit = "mV";
+            }
+            if (number == "-0.00") number = "0.00";
+            return number.PadLeft(7) + " " + unit.PadRight(2);
+        }
+
+        // Frequency: 3 decimals, number right-aligned in 7 characters, unit padded to 3 (" 99.425 kHz").
+        public static string ReadingFrequency(double frequency)
+        {
+            if (frequency <= 0) return "--".PadLeft(7) + "    ";
+            string number;
+            string unit;
+            if (frequency >= 999999.5)
+            {
+                number = (frequency / 1000000.0).ToString("0.000", CultureInfo.InvariantCulture);
+                unit = "MHz";
+            }
+            else if (frequency >= 999.9995)
+            {
+                number = (frequency / 1000.0).ToString("0.000", CultureInfo.InvariantCulture);
+                unit = "kHz";
+            }
+            else
+            {
+                number = frequency.ToString("0.000", CultureInfo.InvariantCulture);
+                unit = "Hz";
+            }
+            return number.PadLeft(7) + " " + unit.PadRight(3);
+        }
+
+        // Duty: 1 decimal, " 50.0 %".
+        public static string ReadingDuty(double duty)
+        {
+            if (duty < 0) return "--".PadLeft(5) + "  ";
+            return duty.ToString("0.0", CultureInfo.InvariantCulture).PadLeft(5) + " %";
+        }
+
+        // For labels only: 199.75 µs shows as 200 µs. Saved data keeps the full value.
+        public static double RoundSignificant(double value, int digits)
+        {
+            if (value == 0 || double.IsNaN(value) || double.IsInfinity(value)) return value;
+            double scale = Math.Pow(10, Math.Floor(Math.Log10(Math.Abs(value))) + 1 - digits);
+            return Math.Round(value / scale) * scale;
+        }
+
         public static double ScreenSpan(ScopeTrace trace)
         {
             if (trace == null || trace.LowVolts == null || trace.LowVolts.Length < 2) return 0;
@@ -135,20 +211,57 @@ namespace ZoyiScope
         private static string MeasureLine(ScopeTrace trace)
         {
             string channelName = trace.Channel == 1 ? "CH2" : "CH1";
-            if (trace.LowVolts == null || trace.HighVolts == null || trace.LowVolts.Length == 0) return channelName;
+            TraceStats stats = Measure(trace);
+            if (stats == null) return channelName;
+            string text = channelName + "  Vpp " + FormatVolts(stats.PeakToPeak) + "  Max " + FormatVolts(stats.Maximum) + "  Min " + FormatVolts(stats.Minimum);
+            if (stats.Frequency > 0) text += "  " + FormatFrequency(stats.Frequency);
+            return text;
+        }
+
+        // Readouts for one trace, from the on-screen points. Returns null when the trace has no points.
+        public static TraceStats Measure(ScopeTrace trace)
+        {
+            if (trace == null || trace.LowVolts == null || trace.HighVolts == null) return null;
+            int sampleCount = trace.LowVolts.Length;
+            if (sampleCount == 0 || trace.HighVolts.Length != sampleCount) return null;
             float minimum = float.MaxValue;
             float maximum = float.MinValue;
-            int sampleCount = trace.LowVolts.Length;
+            double sum = 0;
+            double sumSquares = 0;
             for (int sample = 0; sample < sampleCount; sample++)
             {
                 if (trace.LowVolts[sample] < minimum) minimum = trace.LowVolts[sample];
                 if (trace.HighVolts[sample] > maximum) maximum = trace.HighVolts[sample];
+                double center = (trace.LowVolts[sample] + trace.HighVolts[sample]) / 2.0;
+                sum += center;
+                sumSquares += center * center;
             }
-            float peakToPeak = maximum - minimum;
-            string text = channelName + "  Vpp " + FormatVolts(peakToPeak) + "  Max " + FormatVolts(maximum) + "  Min " + FormatVolts(minimum);
-            double frequency = EstimateFrequency(trace, minimum, maximum);
-            if (frequency > 0) text += "  " + FormatFrequency(frequency);
-            return text;
+            TraceStats stats = new TraceStats();
+            stats.Minimum = minimum;
+            stats.Maximum = maximum;
+            stats.Mean = sum / sampleCount;
+            stats.Rms = Math.Sqrt(sumSquares / sampleCount);
+            stats.Frequency = EstimateFrequency(trace, minimum, maximum);
+            stats.Duty = stats.Frequency > 0 ? EstimateDuty(trace, (minimum + maximum) / 2f) : -1;
+            return stats;
+        }
+
+        public static string ScaleText(IList<ScopeTrace> traces, int channel)
+        {
+            ScopeTrace trace = FindChannel(traces, channel);
+            if (trace == null || trace.VoltsPerDivision <= 0) return "—";
+            return FormatVolts(ScaleLadder.SnapVolts(trace.VoltsPerDivision)) + "/div";
+        }
+
+        private static double EstimateDuty(ScopeTrace trace, float midpoint)
+        {
+            int above = 0;
+            int sampleCount = trace.LowVolts.Length;
+            for (int sample = 0; sample < sampleCount; sample++)
+            {
+                if ((trace.LowVolts[sample] + trace.HighVolts[sample]) / 2f > midpoint) above++;
+            }
+            return 100.0 * above / sampleCount;
         }
 
         private static double EstimateFrequency(ScopeTrace trace, float minimum, float maximum)
@@ -178,14 +291,14 @@ namespace ZoyiScope
             return periodCount / periodSum;
         }
 
-        private static string FormatFrequency(double frequency)
+        public static string FormatFrequency(double frequency)
         {
             if (frequency >= 1000000.0) return (frequency / 1000000.0).ToString("0.###", CultureInfo.InvariantCulture) + " MHz";
             if (frequency >= 1000.0) return (frequency / 1000.0).ToString("0.###", CultureInfo.InvariantCulture) + " kHz";
             return frequency.ToString("0.###", CultureInfo.InvariantCulture) + " Hz";
         }
 
-        private static ScopeTrace FindChannel(IList<ScopeTrace> traces, int channel)
+        public static ScopeTrace FindChannel(IList<ScopeTrace> traces, int channel)
         {
             if (traces == null) return null;
             foreach (ScopeTrace trace in traces)

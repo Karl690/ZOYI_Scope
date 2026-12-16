@@ -2,7 +2,7 @@
 #define REVISION_HISTORY_H
 
 #define APP_TITLE "ZOYI Scope"
-#define APP_REVISION "V1.003"
+#define APP_REVISION "V1.004"
 #define PublishFilePath "Y:\\Upload_To_SB\\"
 
 #endif

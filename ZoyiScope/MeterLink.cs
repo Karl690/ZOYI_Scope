@@ -6,6 +6,16 @@ using System.Threading;
 
 namespace ZoyiScope
 {
+    internal sealed class ScreenWindow
+    {
+        public double SecondsPerDivision;
+        public double TriggerPercent;
+        public int RecordPoints;
+        public double SampleInterval;
+        public int Start;
+        public int Stop;
+    }
+
     internal sealed class MeterLink : IDisposable
     {
         private readonly object portLock = new object();
@@ -49,6 +59,7 @@ namespace ZoyiScope
                     string identity = ReadReplyLine(openedPort);
                     if (identity.Length == 0) throw new TimeoutException("The meter sent an empty reply.");
                     meterPort = openedPort;
+                    viewBuckets = 800;
                     return identity;
                 }
                 catch
@@ -85,10 +96,111 @@ namespace ZoyiScope
             return next;
         }
 
-        // WAV:VIEW? is a query. It returns the on-screen trace and does not change meter settings.
+        // TIM:SCAL? is a query. Returns the meter's seconds/div; changes nothing.
+        public double QueryTimebase()
+        {
+            return QueryNumber("TIM:SCAL?");
+        }
+
+        // Moves the trigger to percent (0 = left edge, 100 = right edge) of the 10-division screen.
+        // OpenOSC ties TIM:OFFS and TRIG:POS together: offset = (0.5 - POS/100) x 10 x s/div (zoyi_gui framepump.cpp).
+        // Same setting as the meter's horizontal position. Returns the offset sent, in seconds.
+        public double SetTriggerPosition(double percent)
+        {
+            lock (portLock)
+            {
+                double clamped = Math.Max(0, Math.Min(100, percent));
+                double secondsPerDivision = QueryNumber("TIM:SCAL?");
+                if (secondsPerDivision <= 0) throw new InvalidOperationException("The meter did not report a timebase.");
+                double offset = (0.5 - clamped / 100.0) * 10.0 * secondsPerDivision;
+                Command("TIM:OFFS " + offset.ToString("E6", CultureInfo.InvariantCulture));
+                return offset;
+            }
+        }
+
+        private int viewBuckets = 800;
+
+        // Points the record down to what the meter has on screen (method from zoyi_gui framepump.cpp):
+        // the screen is 10 divisions of TIM:SCAL with the trigger at TRIG:POS percent across it, and the
+        // record holds the trigger at the same percent of its own length. WAV:POIN/STAR/STOP only set what
+        // this USB session transfers; they do not change the meter's settings or its display.
+        public ScreenWindow SelectScreenWindow()
+        {
+            lock (portLock)
+            {
+                double secondsPerDivision = QueryNumber("TIM:SCAL?");
+                if (secondsPerDivision <= 0) throw new InvalidOperationException("The meter did not report a timebase.");
+                double triggerPercent = QueryNumber("TRIG:POS?");
+                if (double.IsNaN(triggerPercent)) triggerPercent = 50;
+                triggerPercent = Math.Max(0, Math.Min(100, triggerPercent));
+
+                Command("WAV:SOUR CHAN1");
+                Command("WAV:MODE RAW");
+                Command("WAV:FORM BYTE");
+                Command("WAV:POIN 0"); /* no reduction: PRE? then describes the whole record */
+                int recordPoints = 0;
+                double sampleInterval = 0;
+                string[] preamble = QueryLine("WAV:PRE?", 3000).Split(',');
+                if (preamble.Length >= 10)
+                {
+                    int.TryParse(preamble[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out recordPoints);
+                    double.TryParse(preamble[4], NumberStyles.Float, CultureInfo.InvariantCulture, out sampleInterval);
+                }
+                if (recordPoints <= 0 || !(sampleInterval > 0))
+                {
+                    /* slow timebases can answer NAN to PRE?; zoyi_gui falls back to depth and rate */
+                    recordPoints = (int)QueryNumber("ACQ:MDEP?");
+                    double sampleRate = QueryNumber("ACQ:SRAT?");
+                    sampleInterval = sampleRate > 0 ? 1.0 / sampleRate : 0;
+                }
+                if (recordPoints <= 1 || !(sampleInterval > 0)) throw new InvalidOperationException("The meter did not report its record length.");
+
+                double screenPoints = 10.0 * secondsPerDivision / sampleInterval;
+                int count = (int)Math.Round(Math.Max(1.0, Math.Min(screenPoints, recordPoints)));
+                int start = 1 + (int)Math.Round(triggerPercent / 100.0 * (recordPoints - count)); /* STAR is 1-based */
+                int stop = Math.Min(recordPoints, start + count - 1);
+                Command("WAV:STAR " + start.ToString(CultureInfo.InvariantCulture));
+                Command("WAV:STOP " + stop.ToString(CultureInfo.InvariantCulture));
+                viewBuckets = Math.Max(100, Math.Min(800, stop - start + 1)); /* VIEW? takes 100..1024 buckets */
+
+                ScreenWindow window = new ScreenWindow();
+                window.SecondsPerDivision = secondsPerDivision;
+                window.TriggerPercent = triggerPercent;
+                window.RecordPoints = recordPoints;
+                window.SampleInterval = sampleInterval;
+                window.Start = start;
+                window.Stop = stop;
+                return window;
+            }
+        }
+
+        // WAV:VIEW? is a query. It returns min/max buckets of the WAV:STAR..STOP window
+        // (the screen after SelectScreenWindow, the whole record before it). It does not change meter settings.
         public byte[] ReadWaveform()
         {
-            return ReadBlock("WAV:VIEW? 800\n", 32, 2000000, 2500);
+            int buckets;
+            lock (portLock) buckets = viewBuckets;
+            return ReadBlock("WAV:VIEW? " + buckets.ToString(CultureInfo.InvariantCulture) + "\n", 32, 2000000, 2500);
+        }
+
+        private string QueryLine(string command, int timeoutMs)
+        {
+            lock (portLock)
+            {
+                if (meterPort == null || !meterPort.IsOpen) throw new InvalidOperationException("Not connected.");
+                int previousTimeout = meterPort.ReadTimeout;
+                meterPort.ReadTimeout = timeoutMs;
+                try
+                {
+                    meterPort.DiscardInBuffer();
+                    meterPort.Write(command + "\n");
+                    return ReadReplyLine(meterPort);
+                }
+                finally
+                {
+                    if (meterPort != null) meterPort.ReadTimeout = previousTimeout;
+                }
+            }
         }
 
         private byte[] ReadBlock(string command, int minimumLength, int maximumLength, int timeoutMs)

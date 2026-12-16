@@ -1,0 +1,44 @@
+Name: OpenOSC-style scope window (ZoyiScopeControl)
+
+Inputs:
+- Port box, Refresh, Connect / Disconnect.
+- Soft keys: Scale CH1 (down/up), Scale CH2 (down/up), Timebase (left/right), Acquire (Live/Hold), Capture.
+- Ctrl + mouse wheel over the screen: one timebase step per notch. Wheel up = faster (zoom in), down = slower.
+  Same TIM:SCAL command as the Timebase key; the meter keeps its trigger offset, so the zoom is about trigger zero.
+- Drag the orange trigger arrow at the top of the grid left/right. On release: TIM:OFFS = (0.5 - POS/100) x 10 x s/div,
+  POS 0..100 % of the screen (OpenOSC ties TIM:OFFS and TRIG:POS; zoyi_gui framepump.cpp). One command per drop,
+  then the screen window is re-read. During the drag only a preview marker and "Trigger nn.n %" label are drawn.
+- Keys: Up/Down = selected channel volts/div, Left/Right = timebase, 1/2 = select channel, Space = Live/Hold, Ctrl+S = Capture.
+
+Outputs:
+- Screen laid out like the OpenOSC meter: LIVE/HOLD/WAIT/OFFLINE badge, timebase, CH1/CH2 volts/div, fps, points, port.
+- One readout box per channel: f, Vpp, RMS, Mean, Duty (from the on-screen points).
+- Black grid 10 x 8, CH1 yellow, CH2 cyan, numbered channel chips, orange trigger marker at t = 0.
+- Capture writes ZT703S_yyyyMMdd_HHmmss.png and .csv to Documents\ZoyiScope (CaptureFolder property).
+  CSV: header lines with volts/div, seconds/div, seconds/sample; columns per channel Time (s), Min (V), Max (V).
+
+Snapshot:
+- Camera button at the far right of the top bar. Saves the whole control (bar, screen, soft keys, status line)
+  to Pictures\Scope\pic####.png, the next free number (pic0001.png, pic0002.png, ...). No dialog.
+  Left click saves; right click opens that folder in Explorer (created if missing).
+- The meter's *IDN? reply is not shown in the bar. MeterIdentityChanged gives it to the host;
+  MainForm puts it in the window title: "ZOYI Scope V1.004 - OpenOSC,DS1052,...".
+
+Reuse:
+- ZoyiScopeControl is a public UserControl. Add it to a form with Dock = Fill. MainForm only hosts it and writes the heartbeat.
+- Public: Connect(port), Disconnect(), IsConnected, SaveCapture(), CaptureFolder, CaptureSaved event.
+
+Pass:
+- Connect still sends *IDN? only. Scale and timebase keys send the same CHANn:SCAL / TIM:SCAL as fsd-scales.txt.
+- Screen window (every 2 s while live, and right after a timebase step), method from zoyi_gui framepump.cpp:
+  TIM:SCAL?, TRIG:POS?, then WAV:SOUR CHAN1, WAV:MODE RAW, WAV:FORM BYTE, WAV:POIN 0, WAV:PRE? (record points and
+  s/sample; NAN falls back to ACQ:MDEP? and ACQ:SRAT?). Screen = 10 x s/div, trigger at TRIG:POS % of the screen and
+  of the record. WAV:STAR/STOP are set to that sample range, so WAV:VIEW? returns what the meter shows.
+  The WAV: commands set only this USB session's transfer window; no meter setting or display changes.
+- The TIM:SCAL? value is the timebase shown and the CSV seconds/div. Without it: span / 10.
+- Readouts are Consolas, fixed width: volts 2 decimals, frequency 3 decimals, duty 1 decimal.
+- Hold stops the PC polling only. It sends nothing to the meter.
+- Capture writes only to the PC folder, never to the meter's USB disk.
+
+Out of scope:
+- Offset, trigger level/mode, coupling, cursors, FFT, run/stop on the meter.
