@@ -1,0 +1,58 @@
+Name: DMM view (multimeter), strip chart, SIG view (signal generator) and auto-connect in ZoyiScopeControl
+
+Inputs:
+- Top bar: Port, Connect/Disconnect (96 px wide, the refresh button is gone: ports refresh every second),
+  Scope | DMM | SIG switch, camera at the right.
+- Function drop-down in the top bar (DMM view only): picking a function sends [DMM:]CONF:... at once.
+  It follows the meter's function on each reading. Clicking the Function tile opens it.
+- DMM soft keys: Function (left/right), Range (down/up, click = Auto), then
+  Meter layout: Hold, Relative, Statistics Reset;  Chart layout: Point every (down/up), Span (down/up), Chart Clear;
+  then Log Save CSV (Ctrl+S) and View (Meter / Chart).
+- Mouse wheel over the chart: zoom (wheel up = shorter span).
+- SIG top bar: Wave drop-down and a frequency box (Enter applies: 1000, 2.5k, 1 kHz, 1M).
+- SIG soft keys: Wave (left/right, click = list), Frequency (1-2-5 steps, click = frequency box),
+  Duty (5 % steps, square only), Output On/Off.
+
+Outputs:
+- Meter layout: LIVE/HOLD badge, function name, AUTO/MANUAL and REL flags, big fixed-width amber reading with unit,
+  range line (plus f for AC), vertical segmented bar on the right (|reading| / range full scale, 0..full scale labels),
+  MIN / MAX / AVG / N from the meter's own statistics.
+- Reading format: prefix and decimals from the range full scale, 5 digits with leading zeros
+  (25 mA range -> "00.000 mA"). OL in red on overload. Temperature: 000.0 °C.
+- Chart layout: reading and MIN/MAX/AVG/N on one line, strip chart with the newest point at the right edge,
+  auto Y scale with SI prefix, clock times on X. A point = one period: average line, min..max band.
+  Periods 0.25 s .. 5 min (0.25 s = every reading). Spans 10 s .. 24 h. Up to 200 000 points.
+  Each new meter reading counts once (RES? sequence field). The log restarts when the function changes.
+  The log runs in both layouts while the DMM view is live.
+- Save CSV: Documents\ZoyiScope\DMM_yyyyMMdd_HHmmss.csv: time, seconds, average, minimum, maximum, readings (base units).
+- SIG view: OUTPUT ON/OFF badge, wave (and duty for square), SET FREQUENCY in 6 digits with unit, preview of 2 cycles.
+
+Meter commands (zoyi_gui mainwindow.cpp / dmmpanel.cpp, OpenOSC SCPI reference):
+- Scope profile (*IDN? ...DS1052...): DMM or SIG sends SYST:PAR? and, if 0, SYST:PAR ON (then SYST:PAR? must read 1),
+  then SYST:MODE DMM or SYST:MODE GEN. Back to Scope: SYST:MODE SCOP. Parallel mode keeps the COM port up.
+  Disconnect / closing sends SYST:MODE SCOP, then SYST:PAR OFF, only when this app turned parallel mode on,
+  so the meter stays in the scope profile.
+- DMM profile (*IDN? ...XDM1041...): DMM view only, no SYST:PAR, no prefix.
+- DMM polling: SYST:DMM:RES? every 250 ms, SYST:DMM:STAT? every 4th poll, SYST:DMM:RANG:LIST? on a function change.
+- DMM keys: [DMM:]CONF:..., [DMM:]AUTO, [DMM:]RANG n (1-based), SYST:DMM:HOLD ON|OFF, SYST:DMM:REL ON|OFF, SYST:DMM:STAT:RES.
+  The strip chart, period, span, clear and save are PC side only (no meter commands).
+- SIG keys: SOUR:FUNC SIN|SQU|TRI|HALF|POS|RAMP|ARB, SOUR:FREQ <Hz>, SOUR:PULS:DCYC <%>, OUTP ON|OFF.
+- SIG polling every 500 ms: SOUR:FUNC?, SOUR:FREQ?, SOUR:PULS:DCYC?, OUTP?. A query that times out is not asked again
+  in that session; the view then shows what the PC sent.
+- Every command is queued and sent by the background reader; the window never waits on the meter.
+
+Auto-connect and settings (%APPDATA%\ZoyiScope\settings.txt):
+- LastPort is saved after every successful Connect. At startup, if LastPort is set: attempt 1 at once, then every 5 s,
+  5 attempts in all. An attempt opens the port only when Windows lists it (*IDN? only, as Connect).
+  Pressing Connect / Disconnect stops the attempts. Property AutoConnect (default true) turns it off.
+- Also saved: LastView (0 scope, 1 DMM, 2 SIG), DmmChart, ChartPeriod, ChartSpan.
+
+Pass:
+- The PC reading, function, range, MIN/MAX/AVG match the meter screen.
+- Switching Scope <-> DMM <-> SIG keeps the connection; the scope view works again after switching back.
+- The chart scrolls with new readings; wheel and Span change the zoom; Point every changes the point spacing.
+- The app connects by itself at startup to the last port.
+
+Fail:
+- The COM port drops on a view switch (parallel mode not on).
+- A key sends a command that is not listed above.

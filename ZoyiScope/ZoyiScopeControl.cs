@@ -15,7 +15,7 @@ namespace ZoyiScope
     // Drop it on any form and set Dock = Fill. It talks to the meter only after the user presses Connect.
     // Keys: Up/Down step the selected channel's volts/div, Left/Right step the timebase,
     // Space toggles Live/Hold (PC side only), Ctrl+S saves a capture.
-    public class ZoyiScopeControl : UserControl
+    public partial class ZoyiScopeControl : UserControl
     {
         private readonly MeterLink meterLink = new MeterLink();
         private readonly System.Windows.Forms.Timer presenceTimer; // finds the meter's COM port once a second
@@ -30,7 +30,6 @@ namespace ZoyiScope
 
         private Panel toolbarPanel;
         private ComboBox portCombo;
-        private Button refreshButton;
         private Button connectButton;
         private Button snapshotButton;
         private Label statusLabel;
@@ -40,6 +39,7 @@ namespace ZoyiScope
         private SoftKey timebaseKey;
         private SoftKey acquireKey;
         private SoftKey captureKey;
+        private TableLayoutPanel scopeKeysPanel;
         private ToolTip toolTip;
 
         public ZoyiScopeControl()
@@ -120,11 +120,6 @@ namespace ZoyiScope
             portCombo.ItemHeight = 20;
             portCombo.DrawItem += PortCombo_DrawItem;
 
-            refreshButton = MakeToolbarButton("", new Point(274, 9), new Size(34, 30)); /* Refresh icon */
-            refreshButton.Font = new Font("Segoe MDL2 Assets", 10f);
-            refreshButton.Click += RefreshButton_Click;
-            toolTip.SetToolTip(refreshButton, "Look for COM ports again");
-
             connectButton = MakeToolbarButton("Connect", new Point(316, 9), new Size(116, 30));
             connectButton.Font = new Font("Segoe UI Semibold", 9.5f);
             connectButton.Click += ConnectButton_Click;
@@ -139,8 +134,15 @@ namespace ZoyiScope
             toolbarPanel.Controls.Add(brandLabel);
             toolbarPanel.Controls.Add(portLabel);
             toolbarPanel.Controls.Add(portCombo);
-            toolbarPanel.Controls.Add(refreshButton);
             toolbarPanel.Controls.Add(connectButton);
+            BuildDmmControls();
+            BuildGenControls();
+            toolbarPanel.Controls.Add(scopeModeButton);
+            toolbarPanel.Controls.Add(dmmModeButton);
+            toolbarPanel.Controls.Add(sigModeButton);
+            toolbarPanel.Controls.Add(dmmFunctionCombo);
+            toolbarPanel.Controls.Add(genWaveCombo);
+            toolbarPanel.Controls.Add(genFrequencyBox);
             toolbarPanel.Controls.Add(snapshotButton);
             toolbarPanel.Resize += ToolbarPanel_Resize;
 
@@ -151,6 +153,7 @@ namespace ZoyiScope
             toolTip.SetToolTip(scopeScreen, "Ctrl + mouse wheel: zoom the timebase. Drag the orange trigger arrow to move the view.");
 
             TableLayoutPanel keysPanel = new TableLayoutPanel();
+            scopeKeysPanel = keysPanel;
             keysPanel.Dock = DockStyle.Bottom;
             keysPanel.Height = S(70);
             keysPanel.BackColor = ScopeTheme.Background;
@@ -207,7 +210,11 @@ namespace ZoyiScope
 
             /* the last control added docks first, so the status line ends up at the very bottom */
             Controls.Add(scopeScreen);
+            Controls.Add(dmmScreen);
+            Controls.Add(genScreen);
             Controls.Add(keysPanel);
+            Controls.Add(dmmKeysPanel);
+            Controls.Add(genKeysPanel);
             Controls.Add(statusLabel);
             Controls.Add(toolbarPanel);
             LayoutToolbar();
@@ -250,6 +257,7 @@ namespace ZoyiScope
             ApplyLinkState();
             ShowMeterDiskNote();
             presenceTimer.Start();
+            StartAutoConnect();
         }
 
         // ---------- keyboard ----------
@@ -257,6 +265,13 @@ namespace ZoyiScope
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
             if (portCombo.Focused) return base.ProcessCmdKey(ref msg, keyData); /* arrows pick a port there */
+            if (genFrequencyBox.Focused) return base.ProcessCmdKey(ref msg, keyData); /* typing a frequency */
+            if (shownView == ViewDmm && keyData == (Keys.Control | Keys.S))
+            {
+                SaveDmmLog();
+                return true;
+            }
+            if (shownView != ViewScope) return base.ProcessCmdKey(ref msg, keyData); /* scope keys only in the scope view */
             switch (keyData)
             {
                 case Keys.Up:
@@ -458,14 +473,9 @@ namespace ZoyiScope
 
         // ---------- connection ----------
 
-        private void RefreshButton_Click(object sender, EventArgs e)
-        {
-            RefreshPorts();
-            if (!meterLink.IsOpen) ShowMeterDiskNote();
-        }
-
         private void ConnectButton_Click(object sender, EventArgs e)
         {
+            StopAutoConnect(); /* the user took over */
             if (meterLink.IsOpen)
             {
                 Disconnect();
@@ -493,6 +503,8 @@ namespace ZoyiScope
                 scopeScreen.State = ScreenState.Waiting;
                 scopeScreen.StatusText = "waiting for frames...";
                 statusLabel.Text = "Connected on " + portName + ". Reading the live trace.";
+                SaveLastPort(portName);
+                StartViewAfterConnect();
                 ApplyLinkState();
                 screenTimer.Start();
                 return true;
@@ -512,7 +524,12 @@ namespace ZoyiScope
         public void Disconnect()
         {
             screenTimer.Stop();
+            pendingMode = null;
+            LeaveParallelMode();
             meterLink.Close();
+            activeView = ViewScope;
+            ClearDmm();
+            ClearGen();
             holding = false;
             meterIdentity = string.Empty;
             SetIdentity(string.Empty);
@@ -561,8 +578,19 @@ namespace ZoyiScope
             channelTwoKey.Enabled = connected;
             timebaseKey.Enabled = connected;
             acquireKey.Enabled = connected;
+            dmmFunctionKey.Enabled = connected;
+            dmmRangeKey.Enabled = connected;
+            dmmHoldKey.Enabled = connected;
+            dmmRelKey.Enabled = connected;
+            dmmResetKey.Enabled = connected;
+            dmmFunctionCombo.Enabled = connected;
             portCombo.Enabled = !connected;
-            refreshButton.Enabled = !connected;
+            genWaveKey.Enabled = connected;
+            genFrequencyKey.Enabled = connected;
+            genDutyKey.Enabled = connected;
+            genOutputKey.Enabled = connected;
+            genWaveCombo.Enabled = connected;
+            genFrequencyBox.Enabled = connected;
         }
 
         private void SelectPort(string portName)
@@ -611,7 +639,8 @@ namespace ZoyiScope
 
         private void ScreenTimer_Tick(object sender, EventArgs e)
         {
-            if (!meterLink.IsOpen || holding) return;
+            if (!meterLink.IsOpen) return;
+            if (holding && activeView == ViewScope && pendingMode == null) return;
             if (Interlocked.Exchange(ref screenReadBusy, 1) == 1) return; /* previous read still running */
             ThreadPool.QueueUserWorkItem(ReadScreenWorker);
         }
@@ -620,6 +649,22 @@ namespace ZoyiScope
         {
             try
             {
+                string mode = pendingMode;
+                if (mode != null)
+                {
+                    pendingMode = null;
+                    if (!ApplyMeterMode(mode)) return;
+                }
+                if (activeView == ViewDmm)
+                {
+                    PollDmm();
+                    return;
+                }
+                if (activeView == ViewGen)
+                {
+                    PollGen();
+                    return;
+                }
                 double secondsPerDivision = 0; /* 0 = not read this frame */
                 if (windowDirty || DateTime.UtcNow - lastTimebaseRead > TimeSpan.FromSeconds(2))
                 {
@@ -654,7 +699,7 @@ namespace ZoyiScope
 
         private void ShowLiveTraces(List<ScopeTrace> traces, double secondsPerDivision)
         {
-            if (IsDisposed || !meterLink.IsOpen || holding) return; /* a frame that was in flight when Hold was pressed */
+            if (IsDisposed || !meterLink.IsOpen || holding || activeView != ViewScope) return; /* a frame in flight when Hold or DMM was pressed */
             if (traces == null) traces = new List<ScopeTrace>();
             if (secondsPerDivision > 0) scopeScreen.SecondsPerDivision = secondsPerDivision;
             scopeScreen.ShowTraces(traces);
@@ -728,16 +773,37 @@ namespace ZoyiScope
             foreach (Control item in toolbarPanel.Controls)
             {
                 if (item == snapshotButton) continue; /* placed at the right edge below */
+                if (item == dmmFunctionCombo && shownView != ViewDmm) continue; /* DMM view only */
+                if ((item == genWaveCombo || item == genFrequencyBox) && shownView != ViewGen) continue; /* SIG view only */
                 if (item is Button)
                 {
                     int textWidth = TextRenderer.MeasureText(item.Text, item.Font).Width;
-                    int minimum = item == refreshButton ? S(34) : S(116);
-                    item.Size = new Size(Math.Max(minimum, textWidth + S(24)), buttonHeight);
+                    bool modeButton = item == scopeModeButton || item == dmmModeButton || item == sigModeButton;
+                    int minimum = modeButton ? S(72) : S(96); /* Connect / Disconnect: 96 */
+                    if (item == dmmModeButton || item == sigModeButton) x -= S(8); /* Scope | DMM | SIG read as one switch */
+                    if (item == scopeModeButton) x += S(10);
+                    item.Size = new Size(Math.Max(minimum, textWidth + (modeButton ? S(24) : S(16))), buttonHeight);
                 }
                 else if (item == portCombo)
                 {
                     portCombo.ItemHeight = portCombo.Font.Height + S(4);
                     portCombo.Width = S(120);
+                }
+                else if (item == dmmFunctionCombo)
+                {
+                    dmmFunctionCombo.ItemHeight = dmmFunctionCombo.Font.Height + S(4);
+                    dmmFunctionCombo.Width = S(150);
+                    x += S(6);
+                }
+                else if (item == genWaveCombo)
+                {
+                    genWaveCombo.ItemHeight = genWaveCombo.Font.Height + S(4);
+                    genWaveCombo.Width = S(120);
+                    x += S(6);
+                }
+                else if (item == genFrequencyBox)
+                {
+                    genFrequencyBox.Width = S(110);
                 }
                 item.Left = x;
                 item.Top = (barHeight - item.Height) / 2;
@@ -824,15 +890,16 @@ namespace ZoyiScope
         {
             bool highlighted = (e.State & DrawItemState.Selected) == DrawItemState.Selected && (e.State & DrawItemState.ComboBoxEdit) == 0;
             Color back = highlighted ? ScopeTheme.PanelHover : ScopeTheme.PanelRaised;
-            Color fore = portCombo.Enabled ? ScopeTheme.Text : ScopeTheme.TextDim;
+            ComboBox box = (ComboBox)sender;
+            Color fore = box.Enabled ? ScopeTheme.Text : ScopeTheme.TextDim;
             using (Brush backBrush = new SolidBrush(back))
             {
                 e.Graphics.FillRectangle(backBrush, e.Bounds);
             }
             if (e.Index < 0) return;
-            string text = portCombo.Items[e.Index] as string ?? string.Empty;
+            string text = box.Items[e.Index] as string ?? string.Empty;
             Rectangle textBounds = new Rectangle(e.Bounds.Left + 6, e.Bounds.Top, e.Bounds.Width - 6, e.Bounds.Height);
-            TextRenderer.DrawText(e.Graphics, text, portCombo.Font, textBounds, fore, back,
+            TextRenderer.DrawText(e.Graphics, text, box.Font, textBounds, fore, back,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
         }
 
@@ -852,6 +919,8 @@ namespace ZoyiScope
                 screenTimer.Dispose();
                 presenceTimer.Stop();
                 presenceTimer.Dispose();
+                StopAutoConnect();
+                LeaveParallelMode();
                 meterLink.Dispose();
                 if (toolTip != null) toolTip.Dispose();
             }

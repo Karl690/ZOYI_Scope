@@ -183,6 +183,18 @@ namespace ZoyiScope
             return ReadBlock("WAV:VIEW? " + buckets.ToString(CultureInfo.InvariantCulture) + "\n", 32, 2000000, 2500);
         }
 
+        // One query line for the DMM view (SYST:DMM:RES?, SYST:DMM:STAT?, SYST:PAR?, SYST:MODE?...).
+        public string Query(string command, int timeoutMs)
+        {
+            return QueryLine(command, timeoutMs);
+        }
+
+        // One command with no reply (SYST:PAR ON, SYST:MODE DMM, DMM:CONF:...). Callers name each command they send.
+        public void Send(string command)
+        {
+            Command(command);
+        }
+
         private string QueryLine(string command, int timeoutMs)
         {
             lock (portLock)
