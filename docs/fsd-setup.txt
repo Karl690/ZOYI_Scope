@@ -1,0 +1,36 @@
+Name: ZOYI Scope Setup (MSI)
+
+ZoyiScopeSetup is a Visual Studio Setup Project (Installer\ZoyiScopeSetup.vdproj) in ZoyiScope.sln.
+It produces a Windows Installer (.msi) for ZOYI Scope. Built from AI_BUDDY's setup project.
+
+Inputs:
+- APP_REVISION in revisionHistory.h (V1.007 -> ProductVersion 1.0.7). SyncMsiVersion.ps1 runs before every app build
+  and puts that version in the .vdproj, with a new ProductCode and PackageCode when the version changes.
+- The same UpgradeCode on every build: {97BDAC71-BCB1-441E-A1A6-28C1F888E9BE}.
+- ZoyiScope\bin\Release\publish\ZoyiScope.exe: a framework-dependent single file (win-x64), published by the
+  PublishForSetup target after each Release build of ZoyiScope.csproj.
+
+Build:
+- devenv ZoyiScope.sln /Build "Release|Any CPU"   (Visual Studio 18 with Microsoft Visual Studio Installer Projects)
+- After a revision bump, build twice: the first build syncs the .vdproj version (devenv already loaded the old one,
+  so RenameMsi stops with "MSI ProductVersion is 1.0.7 but V1.008 needs 1.0.8"); the second build makes the MSI.
+- Output: Installer\Release\ZoyiScopeSetup_V1.007.msi (RenameMsi.ps1 adds the revision and moves
+  RemoveExistingProducts to sequence 1525 so a new MSI replaces the installed one without asking).
+
+Outputs:
+- Installs for all users into C:\Program Files\ZOYI Scope\ZoyiScope.exe (x64).
+- Start Menu and Desktop shortcuts "ZOYI Scope".
+- Needs the .NET 10 desktop runtime on the PC (not bundled).
+
+Pass:
+- The MSI builds and its ProductVersion matches APP_REVISION.
+- Installing a newer MSI over an older one replaces it with no uninstall question.
+- The installed app starts and connects to the meter.
+
+Fail:
+- The setup project does not build, or the MSI ProductVersion differs from APP_REVISION.
+
+Out of scope:
+- Copying the MSI to the upload folder and uploading it. That is PUBLISH / UPLOAD
+  (SurferBuddy_PRO.exe UPLOADCOPY "<msi>" "surfer Buddy").
+- An app icon (none yet).

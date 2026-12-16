@@ -1,0 +1,21 @@
+Build started at 12:47 PM...
+1>------ Build started: Project: ZoyiScope, Configuration: Release Any CPU ------
+1>  MSI ProductVersion is 1.0.8 (matches revisionHistory.h)
+1>  ZoyiScope -> C:\Users\karl6\Documents\GitHub\ZOYI_Scope\ZoyiScope\bin\Release\net10.0-windows\ZoyiScope.dll
+1>  MSI ProductVersion is 1.0.8 (matches revisionHistory.h)
+1>  ZoyiScope -> C:\Users\karl6\Documents\GitHub\ZOYI_Scope\ZoyiScope\bin\Release\net10.0-windows\win-x64\ZoyiScope.dll
+1>  ZoyiScope -> C:\Users\karl6\Documents\GitHub\ZOYI_Scope\ZoyiScope\bin\Release\publish\
+------ Starting pre-build validation for project 'ZoyiScopeSetup' ------ 
+------ Pre-build validation for project 'ZoyiScopeSetup' completed ------
+2>------ Build started: Project: ZoyiScopeSetup, Configuration: Release ------
+Building file 'C:\Users\karl6\Documents\GitHub\ZOYI_Scope\Installer\Release\ZoyiScopeSetup.msi'...
+Packaging file 'ZoyiScope.exe'...
+Starting post-build events...
+RemoveExistingProducts sequence 6550 -> 1525 (new MSI replaces the installed ZOYI Scope)
+MSI ProductVersion 1.0.8 matches V1.008
+Renamed installer to C:\Users\karl6\Documents\GitHub\ZOYI_Scope\Installer\Release\ZoyiScopeSetup_V1.008.msi
+
+Post-build events finished
+========== Build: 2 succeeded, 0 failed, 0 up-to-date, 0 skipped ==========
+========== Build completed at 12:47 PM and took 04.618 seconds ==========
+

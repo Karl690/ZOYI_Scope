@@ -3,3 +3,5 @@ obj/
 .vs/
 *.user
 backup/
+Installer/Debug/
+Installer/Release/

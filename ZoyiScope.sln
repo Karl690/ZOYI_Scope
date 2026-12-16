@@ -1,0 +1,32 @@
+﻿Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 18
+VisualStudioVersion = 18.0.0.0
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "ZoyiScope", "ZoyiScope\ZoyiScope.csproj", "{53BB74A2-AA4B-45DC-BC19-5F9CB19D8EA1}"
+EndProject
+Project("{54435603-DBB4-11D2-8724-00A0C9A8B90C}") = "ZoyiScopeSetup", "Installer\ZoyiScopeSetup.vdproj", "{AEEE5AFB-EEEF-4C26-A865-9AA99DC3377F}"
+	ProjectSection(ProjectDependencies) = postProject
+		{53BB74A2-AA4B-45DC-BC19-5F9CB19D8EA1} = {53BB74A2-AA4B-45DC-BC19-5F9CB19D8EA1}
+	EndProjectSection
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{53BB74A2-AA4B-45DC-BC19-5F9CB19D8EA1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{53BB74A2-AA4B-45DC-BC19-5F9CB19D8EA1}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{53BB74A2-AA4B-45DC-BC19-5F9CB19D8EA1}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{53BB74A2-AA4B-45DC-BC19-5F9CB19D8EA1}.Release|Any CPU.Build.0 = Release|Any CPU
+		{AEEE5AFB-EEEF-4C26-A865-9AA99DC3377F}.Debug|Any CPU.ActiveCfg = Debug
+		{AEEE5AFB-EEEF-4C26-A865-9AA99DC3377F}.Release|Any CPU.ActiveCfg = Release
+		{AEEE5AFB-EEEF-4C26-A865-9AA99DC3377F}.Release|Any CPU.Build.0 = Release
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {1AFA302B-1F5E-404D-843E-438649F2A3F1}
+	EndGlobalSection
+EndGlobal

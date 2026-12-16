@@ -8,6 +8,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>ZoyiScope</RootNamespace>
     <AssemblyName>ZoyiScope</AssemblyName>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers> <!-- restore covers the setup project's win-x64 publish -->
   </PropertyGroup>
 
   <ItemGroup>
@@ -18,5 +19,17 @@
   <ItemGroup>
     <EmbeddedResource Include="..\revisionHistory.h" Link="revisionHistory.h" />
   </ItemGroup>
+
+  <!-- Keeps the MSI ProductVersion in step with APP_REVISION (V1.007 -> 1.0.7); new ProductCode when it changes. -->
+  <Target Name="SyncMsiVersion" BeforeTargets="BeforeBuild">
+    <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\Installer\SyncMsiVersion.ps1&quot;" />
+  </Target>
+
+  <!-- The setup project packages bin\Release\publish\ZoyiScope.exe (one framework-dependent single file).
+       Visual Studio checks that file before the setup project's own pre-build step, so each Release build publishes it here. -->
+  <Target Name="PublishForSetup" AfterTargets="Build" Condition="'$(Configuration)' == 'Release' And '$(ZoyiSetupPublish)' != 'true'">
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="Publish"
+             Properties="Configuration=Release;RuntimeIdentifier=win-x64;SelfContained=false;PublishSingleFile=true;DebugType=none;PublishDir=$(MSBuildProjectDirectory)\bin\Release\publish\;ZoyiSetupPublish=true" />
+  </Target>
 
 </Project>
