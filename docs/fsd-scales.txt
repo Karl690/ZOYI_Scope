@@ -1,0 +1,25 @@
+Name: channel scale and timebase arrows
+
+Inputs:
+Up or Down on CH1 or CH2, and Left or Right on the timebase.
+The meter is already connected. Each click is one step.
+
+Outputs:
+Up sends the next higher volts/div on that channel (CHAN1:SCAL or CHAN2:SCAL).
+Down sends the next lower volts/div.
+Left sends a faster timebase (TIM:SCAL, smaller seconds/div).
+Right sends a slower timebase.
+The ladder matches zoyi_gui: 20 mV to 10 V for a 1x probe, and 10 ns/div to 20 s/div.
+A 10x probe is read with CHANn:PROB? and kept in the scale command.
+The label shows the new value. The next live trace uses that scale.
+
+Pass:
+One click changes only that one setting. The trace and the meter screen follow it.
+At the end of a ladder the click does not send a new command.
+
+Fail:
+Not connected: no command is sent.
+The meter answer is not a number: no scale command is sent, and the status line shows the reply.
+
+Out of scope:
+Offset, trigger, coupling, run/stop, remote mode, and anything written to the USB disk.

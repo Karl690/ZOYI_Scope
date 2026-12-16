@@ -23,6 +23,12 @@ namespace ZoyiScope
         private Label channelOneLabel;
         private Label channelTwoLabel;
         private Label measureLabel;
+        private Button timeLeftButton;
+        private Button timeRightButton;
+        private Button channelOneDownButton;
+        private Button channelOneUpButton;
+        private Button channelTwoDownButton;
+        private Button channelTwoUpButton;
         private ScopeScreen scopeScreen;
 
         public MainForm()
@@ -135,21 +141,117 @@ namespace ZoyiScope
             sidePanel.Dock = DockStyle.Left;
             sidePanel.BackColor = Color.FromArgb(13, 23, 38);
 
-            timebaseLabel = MakeReadout("Timebase\r\n—", new Point(12, 16), Color.FromArgb(226, 232, 240));
-            channelOneLabel = MakeReadout("CH1\r\n—", new Point(12, 88), Color.FromArgb(250, 204, 21));
-            channelTwoLabel = MakeReadout("CH2\r\n—", new Point(12, 168), Color.FromArgb(56, 189, 248));
+            timebaseLabel = MakeReadout("Timebase\r\n—", new Point(12, 8), Color.FromArgb(226, 232, 240));
+            timeLeftButton = MakeStepButton("Left", new Point(12, 76), TimeLeftButton_Click);
+            timeRightButton = MakeStepButton("Right", new Point(112, 76), TimeRightButton_Click);
+            channelOneLabel = MakeReadout("CH1\r\n—", new Point(12, 116), Color.FromArgb(250, 204, 21));
+            channelOneDownButton = MakeStepButton("Down", new Point(12, 184), ChannelOneDownButton_Click);
+            channelOneUpButton = MakeStepButton("Up", new Point(112, 184), ChannelOneUpButton_Click);
+            channelTwoLabel = MakeReadout("CH2\r\n—", new Point(12, 224), Color.FromArgb(56, 189, 248));
+            channelTwoDownButton = MakeStepButton("Down", new Point(12, 292), ChannelTwoDownButton_Click);
+            channelTwoUpButton = MakeStepButton("Up", new Point(112, 292), ChannelTwoUpButton_Click);
 
             Label noteLabel = new Label();
-            noteLabel.Text = "Scales follow the meter.\r\nThis window only reads the trace.";
+            noteLabel.Text = "Down zooms the channel in.\r\nLeft is a faster timebase.";
             noteLabel.ForeColor = Color.FromArgb(148, 163, 184);
-            noteLabel.Location = new Point(12, 250);
-            noteLabel.Size = new Size(186, 48);
+            noteLabel.Location = new Point(12, 336);
+            noteLabel.Size = new Size(186, 40);
 
             sidePanel.Controls.Add(timebaseLabel);
+            sidePanel.Controls.Add(timeLeftButton);
+            sidePanel.Controls.Add(timeRightButton);
             sidePanel.Controls.Add(channelOneLabel);
+            sidePanel.Controls.Add(channelOneDownButton);
+            sidePanel.Controls.Add(channelOneUpButton);
             sidePanel.Controls.Add(channelTwoLabel);
+            sidePanel.Controls.Add(channelTwoDownButton);
+            sidePanel.Controls.Add(channelTwoUpButton);
             sidePanel.Controls.Add(noteLabel);
             return sidePanel;
+        }
+
+        private Button MakeStepButton(string text, Point location, EventHandler click)
+        {
+            Button stepButton = new Button();
+            stepButton.Text = text;
+            stepButton.Location = location;
+            stepButton.Size = new Size(84, 28);
+            stepButton.FlatStyle = FlatStyle.Flat;
+            stepButton.BackColor = Color.FromArgb(27, 44, 71);
+            stepButton.ForeColor = Color.White;
+            stepButton.Enabled = false;
+            stepButton.Click += click;
+            return stepButton;
+        }
+
+        private void TimeLeftButton_Click(object sender, EventArgs e)
+        {
+            StepTimebase(-1); /* faster, smaller seconds/div */
+        }
+
+        private void TimeRightButton_Click(object sender, EventArgs e)
+        {
+            StepTimebase(1); /* slower, larger seconds/div */
+        }
+
+        private void ChannelOneDownButton_Click(object sender, EventArgs e)
+        {
+            StepChannel(1, -1);
+        }
+
+        private void ChannelOneUpButton_Click(object sender, EventArgs e)
+        {
+            StepChannel(1, 1);
+        }
+
+        private void ChannelTwoDownButton_Click(object sender, EventArgs e)
+        {
+            StepChannel(2, -1);
+        }
+
+        private void ChannelTwoUpButton_Click(object sender, EventArgs e)
+        {
+            StepChannel(2, 1);
+        }
+
+        private void StepChannel(int channel, int direction)
+        {
+            if (!meterLink.IsOpen)
+            {
+                statusLabel.Text = "Connect first. The scale was not changed.";
+                return;
+            }
+            try
+            {
+                double voltsPerDivision = meterLink.StepChannelScale(channel, direction);
+                string text = "CH" + channel.ToString() + "\r\n" + Waveform.FormatVolts(voltsPerDivision) + "/div";
+                if (channel == 1) channelOneLabel.Text = text;
+                else channelTwoLabel.Text = text;
+                statusLabel.Text = "CH" + channel.ToString() + " set to " + Waveform.FormatVolts(voltsPerDivision) + "/div.";
+            }
+            catch (Exception ex)
+            {
+                statusLabel.Text = "Scale was not changed: " + ex.Message;
+            }
+        }
+
+        private void StepTimebase(int direction)
+        {
+            if (!meterLink.IsOpen)
+            {
+                statusLabel.Text = "Connect first. The timebase was not changed.";
+                return;
+            }
+            try
+            {
+                double secondsPerDivision = meterLink.StepTimebase(direction);
+                timebaseLabel.Text = "Timebase\r\n" + Waveform.FormatTime(secondsPerDivision) + "/div";
+                statusLabel.Text = "Timebase set to " + Waveform.FormatTime(secondsPerDivision) + "/div.";
+            }
+            catch (Exception ex)
+            {
+                statusLabel.Text = "Timebase was not changed: " + ex.Message;
+            }
         }
 
         private Label MakeReadout(string text, Point location, Color color)
@@ -160,7 +262,7 @@ namespace ZoyiScope
             readout.BackColor = Color.FromArgb(13, 23, 38);
             readout.Font = new Font("Consolas", 12f, FontStyle.Bold);
             readout.Location = location;
-            readout.Size = new Size(186, 64);
+            readout.Size = new Size(186, 60);
             return readout;
         }
 
@@ -252,6 +354,13 @@ namespace ZoyiScope
             else if (enumerated) connectButton.BackColor = Color.Yellow;
             else connectButton.BackColor = SystemColors.Control;
             connectButton.ForeColor = Color.Black;
+            bool scaleEnabled = connected;
+            if (timeLeftButton != null) timeLeftButton.Enabled = scaleEnabled;
+            if (timeRightButton != null) timeRightButton.Enabled = scaleEnabled;
+            if (channelOneDownButton != null) channelOneDownButton.Enabled = scaleEnabled;
+            if (channelOneUpButton != null) channelOneUpButton.Enabled = scaleEnabled;
+            if (channelTwoDownButton != null) channelTwoDownButton.Enabled = scaleEnabled;
+            if (channelTwoUpButton != null) channelTwoUpButton.Enabled = scaleEnabled;
         }
 
         private void SelectPort(string portName)

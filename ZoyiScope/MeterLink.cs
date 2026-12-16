@@ -27,7 +27,7 @@ namespace ZoyiScope
             }
         }
 
-        // Opens the port and sends *IDN? only. No settings, remote, or flash commands.
+        // Opens the port and sends *IDN? only. Scale buttons send CHAN:SCAL or TIM:SCAL later.
         public string Identify(string portName)
         {
             lock (portLock)
@@ -57,6 +57,32 @@ namespace ZoyiScope
                     throw;
                 }
             }
+        }
+
+        // One step of CHANn:SCAL. Returns the displayed volts/div. Does not change offset or coupling.
+        public double StepChannelScale(int channel, int direction)
+        {
+            if (channel < 1 || channel > 2) throw new ArgumentOutOfRangeException("channel");
+            double probe = QueryNumber("CHAN" + channel.ToString() + ":PROB?");
+            if (probe <= 0) probe = 1; /* a missing probe factor is 1x */
+            double currentScale = QueryNumber("CHAN" + channel.ToString() + ":SCAL?");
+            if (currentScale <= 0) throw new InvalidOperationException("The meter did not report a channel scale.");
+            double displayed = currentScale / probe;
+            double nextDisplayed = ScaleLadder.StepVolts(displayed, direction);
+            if (SameStep(displayed, nextDisplayed)) return displayed;
+            Command("CHAN" + channel.ToString() + ":SCAL " + (nextDisplayed * probe).ToString("G6", CultureInfo.InvariantCulture));
+            return nextDisplayed;
+        }
+
+        // One step of TIM:SCAL. Left is direction -1 (faster). Does not change trigger position.
+        public double StepTimebase(int direction)
+        {
+            double current = QueryNumber("TIM:SCAL?");
+            if (current <= 0) throw new InvalidOperationException("The meter did not report a timebase.");
+            double next = ScaleLadder.StepTime(current, direction);
+            if (SameStep(current, next)) return current;
+            Command("TIM:SCAL " + next.ToString("E2", CultureInfo.InvariantCulture));
+            return next;
         }
 
         // WAV:VIEW? is a query. It returns the on-screen trace and does not change meter settings.
@@ -145,6 +171,55 @@ namespace ZoyiScope
             }
             meterPort.Dispose();
             meterPort = null;
+        }
+
+        private double QueryNumber(string command)
+        {
+            lock (portLock)
+            {
+                if (meterPort == null || !meterPort.IsOpen) throw new InvalidOperationException("Not connected.");
+                int previousTimeout = meterPort.ReadTimeout;
+                meterPort.ReadTimeout = 1500;
+                try
+                {
+                    meterPort.DiscardInBuffer();
+                    meterPort.Write(command + "\n");
+                    return ParseReplyNumber(ReadReplyLine(meterPort));
+                }
+                finally
+                {
+                    if (meterPort != null) meterPort.ReadTimeout = previousTimeout;
+                }
+            }
+        }
+
+        private void Command(string command)
+        {
+            lock (portLock)
+            {
+                if (meterPort == null || !meterPort.IsOpen) throw new InvalidOperationException("Not connected.");
+                meterPort.DiscardInBuffer();
+                meterPort.Write(command + "\n");
+            }
+        }
+
+        private static bool SameStep(double current, double next)
+        {
+            double span = Math.Max(Math.Abs(current), Math.Abs(next));
+            if (span <= 0) return true;
+            return Math.Abs(current - next) <= span * 1e-6;
+        }
+
+        private static double ParseReplyNumber(string reply)
+        {
+            string text = (reply ?? string.Empty).Trim();
+            if (text.EndsWith("x", StringComparison.OrdinalIgnoreCase)) text = text.Substring(0, text.Length - 1).Trim();
+            double value;
+            if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value))
+            {
+                throw new InvalidOperationException("The meter replied: " + reply);
+            }
+            return value;
         }
 
         private static string ReadReplyLine(SerialPort openedPort)

@@ -10,6 +10,9 @@ my meter
 Done When: we can connect, display on pc what we see on the scope screen.
 
 
+Last time:
+Up and Down set each channel's volts/div. Left and Right set the timebase. The live trace view was already on the window.
+
 Next Session:
 Confirm the live trace matches the meter, then save a screenshot and the waveform to a file on the PC.
 
